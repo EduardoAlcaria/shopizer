@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 VeriVal — Shopizer</title>
+<style>
+  :root { --bg:#12161F; --bg2:#1A2030; --fg:#EEF1F6; --mut:#9AA5B8; --ac:#F2A93B; --ok:#4FB3A9; --bad:#E36A5C; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:#0B0E14; font-family:Inter, "Segoe UI", Arial, sans-serif; color:var(--fg); overflow:hidden; }
+  .deck { width:1920px; height:1080px; position:absolute; left:50%; top:50%; transform-origin:center; }
+  section { position:absolute; inset:0; padding:110px 128px; background:var(--bg); display:none; flex-direction:column; gap:40px; }
+  section.on { display:flex; }
+  section.alt { background:var(--bg2); }
+  section.accent { background:var(--ac); color:#1B1408; justify-content:center; }
+  .eyebrow { color:var(--ac); font-size:28px; font-weight:700; letter-spacing:3px; text-transform:uppercase; }
+  .accent .eyebrow { color:#1B1408; opacity:.7; }
+  h1 { font-size:120px; line-height:1.05; font-weight:800; }
+  h2 { font-size:72px; line-height:1.1; font-weight:700; }
+  h3 { font-size:40px; font-weight:700; margin-bottom:12px; }
+  p, li { font-size:34px; line-height:1.45; color:var(--mut); }
+  .accent p { color:#3A2A10; }
+  b { color:var(--fg); }
+  ul { padding-left:40px; display:flex; flex-direction:column; gap:14px; }
+  code { font-family:"JetBrains Mono", Consolas, monospace; font-size:.85em; color:var(--ac); }
+  .grid { display:grid; gap:32px; flex:1; }
+  .g2 { grid-template-columns:1fr 1fr; } .g3 { grid-template-columns:repeat(3,1fr); } .g4 { grid-template-columns:repeat(4,1fr); }
+  .card { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); border-radius:20px; padding:36px; }
+  .card p { font-size:30px; }
+  .big { font-size:140px; font-weight:800; line-height:1; color:var(--fg); }
+  .big.ok { color:var(--ok); } .big.bad { color:var(--bad); } .big.ac { color:var(--ac); }
+  .lbl { font-size:28px; color:var(--mut); margin-top:12px; }
+  table { border-collapse:collapse; width:100%; font-size:28px; }
+  th { text-align:left; color:var(--ac); font-weight:700; padding:14px 18px; border-bottom:2px solid rgba(255,255,255,.15); }
+  td { padding:14px 18px; color:var(--mut); border-bottom:1px solid rgba(255,255,255,.07); vertical-align:top; }
+  td:first-child { color:var(--fg); font-weight:700; white-space:nowrap; }
+  .tag { display:inline-block; padding:4px 14px; border-radius:999px; font-size:24px; font-weight:700; }
+  .t-ok { background:rgba(79,179,169,.18); color:var(--ok); } .t-bad { background:rgba(227,106,92,.18); color:var(--bad); }
+  .story { border-left:8px solid var(--ac); padding-left:40px; }
+  .story p { font-size:44px; color:var(--fg); line-height:1.4; }
+  .story span { color:var(--ac); font-weight:700; }
+  .foot { position:absolute; bottom:48px; left:128px; right:128px; display:flex; justify-content:space-between; font-size:24px; color:var(--mut); }
+  .accent .foot { color:#3A2A10; }
+  .who { position:absolute; top:48px; right:128px; padding:8px 22px; border-radius:999px; font-size:24px; font-weight:700; background:rgba(242,169,59,.15); color:var(--ac); }
+  .accent .who { background:rgba(27,20,8,.12); color:#1B1408; }
+  .pyr { display:flex; flex-direction:column; align-items:center; gap:14px; }
+  .pyr div { border-radius:14px; padding:22px; text-align:center; font-size:32px; font-weight:700; color:#12161F; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<section class="on">
+  <div style="flex:1"></div>
+  <p class="eyebrow">Verificação e Validação de Software · T3</p>
+  <h1>Testando o checkout<br>do Shopizer</h1>
+  <p style="font-size:40px">Cupom, frete e impostos: unitário, integração e sistema</p>
+  <div style="flex:1"></div>
+  <p>Eduardo Alcaria · Arthur Pimentel · Ethan Soares · Isadora Spode<br>Prof. Julio Machado · PUCRS 2026/2</p>
+</section>
+
+<section class="alt">
+  <p class="eyebrow">01 · Introdução</p>
+  <h2>O sistema: Shopizer</h2>
+  <div class="grid g2">
+    <div class="card"><h3>O que é</h3><p>E-commerce open source em Java. Catálogo, carrinho, pedidos, pagamentos e API REST <i>headless</i>.</p><p style="margin-top:20px">Regras fiscais por país e província, impostos compostos, cupons com <b>Drools</b>, frete.</p></div>
+    <div class="card"><h3>Stack</h3><p>Java 11 · Spring Boot 2.5 · JPA/Hibernate · H2 · Maven multi-módulo</p><p style="margin-top:20px"><b>Testes:</b> JUnit 4 + 5, Spring Boot Test, Mockito, AssertJ, <code>TestRestTemplate</code></p><p style="margin-top:20px"><code>github.com/EduardoAlcaria/shopizer</code> · branch <code>3.2.7</code></p></div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">02 · Análise dos testes existentes</p>
+  <h2>A suíte original cobre pouco do que importa</h2>
+  <div class="grid g3">
+    <div class="card"><div class="big">61</div><p class="lbl">casos de teste no projeto original</p></div>
+    <div class="card"><div class="big bad">34%</div><p class="lbl">desligados com <code>@Ignore</code> / <code>@Disabled</code></p></div>
+    <div class="card"><div class="big ac">0</div><p class="lbl">testes executados de pedido, frete, imposto ou cupom</p></div>
+  </div>
+</section>
+
+<section>
+  <p class="eyebrow">02 · Análise dos testes existentes</p>
+  <h2>Problemas encontrados</h2>
+  <div class="grid g2" style="gap:24px 48px">
+    <ul>
+      <li><b>Quase sem testes unitários:</b> tudo sobe o contexto Spring + H2</li>
+      <li><b>Asserções fracas:</b> <code>assertNotNull</code> e código HTTP. <code>ProductTest</code> tem 681 linhas e 3 asserções</li>
+      <li><b>Eager tests:</b> dezenas de passos num único <code>@Test</code></li>
+    </ul>
+    <ul>
+      <li><b>Dependência de ordem:</b> <code>@Order</code> + estado <code>static</code> compartilhado</li>
+      <li><b>Sem técnicas de projeto:</b> nenhuma PCE, AVL ou tabela de decisão</li>
+      <li><b>Cobertura não medida:</b> metas no <code>pom.xml</code>, mas sem JaCoCo</li>
+    </ul>
+  </div>
+</section>
+
+<section class="alt">
+  <p class="eyebrow">03 · Objetivo</p>
+  <h2>Jornada: fechar a conta do carrinho</h2>
+  <div class="story">
+    <p><span>Como</span> cliente de uma loja Shopizer,<br><span>quero</span> montar o carrinho, aplicar um cupom e ver o total com frete e impostos,<br><span>para</span> saber exatamente quanto vou pagar antes de finalizar.</p>
+  </div>
+  <p><b>Critérios:</b> subtotal = Σ preço × qtd · cupom dá % da regra · total = subtotal − desconto + frete + manuseio + impostos · imposto pela base configurada · <i>piggyback</i> sobre valor tributado · <code>HALF_UP</code> 2 casas · <code>/cart/{code}/total</code> coerente com o carrinho</p>
+</section>
+
+<section>
+  <p class="eyebrow">04 · Casos de teste</p>
+  <h2>Técnicas e níveis</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Técnicas</h3><ul>
+      <li><b>Partição em classes de equivalência:</b> cliente, endereço, alíquotas, frete, cupom, carrinho</li>
+      <li><b>Valor-limite:</b> arredondamento 0,025 → 0,03, frete = 0, manuseio = 0</li>
+      <li><b>Tabela de decisão:</b> onde o imposto é cobrado (5 regras)</li>
+      <li><b>Caminhos de exceção:</b> 404, entradas nulas</li>
+    </ul></div>
+    <div class="pyr">
+      <div style="width:46%;background:var(--bad)">Sistema · 8<br><span style="font-size:24px;font-weight:400">API HTTP + JWT</span></div>
+      <div style="width:70%;background:var(--ac)">Integração · 8<br><span style="font-size:24px;font-weight:400">Spring + JPA + H2</span></div>
+      <div style="width:94%;background:var(--ok)">Unitário · 36<br><span style="font-size:24px;font-weight:400">Mockito + Drools real</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <p class="eyebrow">04 · Casos de teste</p>
+  <h2>Tabela de decisão: onde cobrar imposto</h2>
+  <table>
+    <tr><th>Regra</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th><th>R5</th></tr>
+    <tr><td>Base de cálculo</td><td>cobrança</td><td>entrega</td><td>loja</td><td>cobrança</td><td>cobrança</td></tr>
+    <tr><td>Cobrar de outra província?</td><td>S</td><td>S</td><td>S</td><td>N</td><td>S</td></tr>
+    <tr><td>Mesma província da loja?</td><td>S</td><td>—</td><td>—</td><td>N</td><td>N</td></tr>
+    <tr><td>Endereço usado</td><td>cobrança</td><td>entrega</td><td>loja</td><td>—</td><td>cobrança</td></tr>
+    <tr><td>Cobra imposto?</td><td>sim</td><td>sim</td><td>sim</td><td><b>não</b></td><td>sim</td></tr>
+    <tr><td>Resultado</td><td><span class="tag t-ok">passou</span></td><td><span class="tag t-bad">D1</span></td><td><span class="tag t-bad">D1</span></td><td><span class="tag t-bad">D2</span></td><td><span class="tag t-ok">passou</span></td></tr>
+  </table>
+</section>
+
+<section class="alt">
+  <p class="eyebrow">Demonstração</p>
+  <h2>Rodando os testes</h2>
+  <div class="grid" style="gap:28px">
+    <div class="card"><p><b>1 · Unitários</b></p><p><code>./mvnw -pl sm-core test -Dtest='*Calculat*Test'</code></p></div>
+    <div class="card"><p><b>2 · Tudo que deve passar → verde</b></p><p><code>./mvnw install -Dtest='Checkout*Test,*Calculat*Test' -DfailIfNoTests=false -DexcludedGroups=defeito</code></p></div>
+    <div class="card"><p><b>3 · Testes que revelam defeitos → vermelho</b></p><p><code>./mvnw install -Dtest='Checkout*Test,*Calculat*Test' -DfailIfNoTests=false -Dgroups=defeito -Dmaven.test.failure.ignore=true</code></p></div>
+  </div>
+</section>
+
+<section class="accent">
+  <p class="eyebrow">05 · Resultados</p>
+  <div class="grid g4" style="flex:0">
+    <div><div class="big" style="color:#1B1408">52</div><p class="lbl" style="color:#3A2A10">casos novos</p></div>
+    <div><div class="big" style="color:#1B1408">40</div><p class="lbl" style="color:#3A2A10">passaram</p></div>
+    <div><div class="big" style="color:#1B1408">12</div><p class="lbl" style="color:#3A2A10">falharam (tag <code style="color:#1B1408">defeito</code>)</p></div>
+    <div><div class="big" style="color:#1B1408">7</div><p class="lbl" style="color:#3A2A10">defeitos reais</p></div>
+  </div>
+  <p style="font-size:36px">Toda falha é uma asserção do comportamento esperado que o sistema não cumpre. <code style="color:#1B1408">-DexcludedGroups=defeito</code> → BUILD SUCCESS.</p>
+</section>
+
+<section>
+  <p class="eyebrow">05 · Defeitos encontrados</p>
+  <h2>7 defeitos no checkout</h2>
+  <table style="font-size:26px">
+    <tr><th style="width:6%">ID</th><th>Defeito</th><th style="width:26%">Local</th></tr>
+    <tr><td>D1</td><td>Compara <code>String</code> com <code>enum</code>: imposto sempre pelo endereço de cobrança</td><td><code>TaxServiceImpl:119-133</code></td></tr>
+    <tr><td>D2</td><td><code>toJSONString()</code> perde as flags de cobrança interestadual</td><td><code>TaxConfiguration:22</code></td></tr>
+    <tr><td>D3</td><td>Soma vai pra variável local e nunca volta pro item: imposto a menos</td><td><code>TaxServiceImpl:277-282</code></td></tr>
+    <tr><td>D4</td><td>Busca de alíquota ignora a classe fiscal</td><td><code>TaxRateServiceImpl:51</code></td></tr>
+    <tr><td>D5</td><td>Único cupom vence em 31/10/2025, data <i>hardcoded</i>, sem relógio injetável</td><td><code>PromoCoupon.drl:13</code></td></tr>
+    <tr><td>D6</td><td><code>/cart/{code}/total</code> ignora o cupom do carrinho</td><td><code>OrderTotalApi:199</code></td></tr>
+    <tr><td>D7</td><td>Cupom em carrinho inexistente → 400 (NPE) em vez de 404</td><td><code>ShoppingCartFacadeImpl:1153</code></td></tr>
+  </table>
+</section>
+
+<section>
+  <div style="flex:1"></div>
+  <h1>Obrigado</h1>
+  <p style="font-size:40px"><code>github.com/EduardoAlcaria/shopizer</code> · branch <code>3.2.7</code> · <code>RELATORIO.md</code></p>
+  <div style="flex:1"></div>
+</section>
+
+</div>
+<div class="foot" id="foot" style="position:fixed;left:20px;right:20px;bottom:14px;font-size:14px"><span>← → / espaço · F tela cheia</span><span id="n"></span></div>
+<script>
+  const s = [...document.querySelectorAll('section')], deck = document.getElementById('deck'), n = document.getElementById('n');
+  // ponytail: um nome por slide, na ordem do deck; mudou a ordem, muda aqui
+  const who = ['Eduardo', 'Eduardo', 'Arthur', 'Arthur', 'Ethan', 'Ethan', 'Ethan', 'Eduardo', 'Eduardo', 'Isadora', 'Todos'];
+  s.forEach((e, k) => e.insertAdjacentHTML('beforeend', `<div class="who">${who[k]}</div>`));
+  let i = Math.max(0, Math.min(s.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function show() { s.forEach((e, k) => e.classList.toggle('on', k === i)); n.textContent = (i + 1) + ' / ' + s.length; history.replaceState(null, '', '#' + (i + 1)); }
+  function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); deck.style.transform = `translate(-50%,-50%) scale(${k})`; }
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) i = Math.min(s.length - 1, i + 1);
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) i = Math.max(0, i - 1);
+    else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    else return;
+    e.preventDefault(); show();
+  });
+  addEventListener('click', e => { i = e.clientX > innerWidth / 2 ? Math.min(s.length - 1, i + 1) : Math.max(0, i - 1); show(); });
+  addEventListener('resize', fit); fit(); show();
+</script>
+</body>
+</html>

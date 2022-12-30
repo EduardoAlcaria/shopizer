@@ -1,0 +1,498 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[brazilian]{babel}
+\usepackage{geometry}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{titling}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\geometry{margin=2.2cm}
+\sloppy
+\emergencystretch=3em
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\newcommand{\ok}{passou}
+\newcommand{\falha}[1]{\textbf{falhou (#1)}}
+
+\title{Verificação e Validação de Software \\ \large Trabalho 3: Teste de Software em Sistema Real (Shopizer)}
+\author{Eduardo Alcaria Lopes \\ Arthur Pimentel \\ Ethan Soares \\ Isadora Spode Cardoso}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-2.5em}
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+Sistema sob teste & Shopizer (e-commerce Java) \\
+Repositório original & \url{https://github.com/shopizer-ecommerce/shopizer} \\
+Fork com os novos testes & \url{https://github.com/EduardoAlcaria/shopizer} (branch \texttt{3.2.7}) \\
+Vídeo de execução dos testes & \url{https://www.youtube.com/watch?v=MsUsu0VnJZg} \\
+\end{tabular}
+\end{center}
+
+\section{Introdução}
+
+\subsection{Sistema sob análise}
+
+O Shopizer é uma plataforma de comércio eletrônico \emph{open source} escrita em
+Java. Ela oferece catálogo de produtos, carrinho de compras, cálculo de pedido
+(subtotal, descontos, frete, taxa de manuseio e impostos), clientes, pedidos,
+pagamentos e uma API REST usada pelas lojas \emph{headless}. Tem regras de negócio
+não triviais, como regras fiscais por país, província e classe fiscal, impostos
+compostos (\emph{piggyback}), cupons promocionais processados por regras Drools e
+cálculo de frete.
+
+O projeto é um build Maven multi-módulo:
+
+\begin{center}
+\small
+\begin{tabular}{@{}l p{10cm}@{}}
+\toprule
+Módulo & Conteúdo \\
+\midrule
+\texttt{sm-core-model} & Entidades JPA (produto, pedido, imposto, carrinho...) \\
+\texttt{sm-core-modules} & Interfaces de módulos plugáveis (frete, pagamento, totais) \\
+\texttt{sm-core} & Serviços de negócio (pedido, imposto, carrinho, preço, Drools) \\
+\texttt{sm-shop-model} & DTOs da API REST \\
+\texttt{sm-shop} & Aplicação Spring Boot, controllers REST e \emph{facades} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Tecnologias: Java 11, Spring Boot 2.5.12, Spring Data JPA/Hibernate, H2 (testes),
+Drools 7.32 e Maven 3.5 (\emph{wrapper}).
+
+\subsection{Frameworks e APIs de teste}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{6.2cm} p{8.6cm}@{}}
+\toprule
+Ferramenta & Uso \\
+\midrule
+JUnit 4 (via \texttt{junit-vintage-engine}) & Testes antigos do \texttt{sm-core} \\
+JUnit 5 (Jupiter) & Testes da API no \texttt{sm-shop} e todos os testes novos \\
+Spring Boot Test (\texttt{@SpringBootTest}, \texttt{SpringExtension}, \texttt{TestRestTemplate}) & Contexto Spring nos testes de integração e de sistema \\
+Mockito 3 (\texttt{mockito-junit-jupiter}) & Dublês nos testes unitários novos \\
+AssertJ / Hamcrest & Asserções \\
+H2 em memória & Banco dos testes de integração e de sistema \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Como compilar e rodar os testes}
+
+Pré-requisito: \textbf{JDK 11} (o projeto não compila com versões mais novas do
+JDK por causa do Maven 3.5.2 do \emph{wrapper}).
+
+\begin{verbatim}
+git clone https://github.com/EduardoAlcaria/shopizer.git
+cd shopizer
+git checkout 3.2.7
+\end{verbatim}
+
+\textbf{Observação de ambiente:} o \texttt{pom.xml} aponta para
+\texttt{repo.spring.io/libs-release}, que hoje exige autenticação. Cada dependência
+esperava um \emph{timeout} nesse repositório antes de cair no Maven Central. Para
+evitar isso, o fork traz \texttt{.mvn/settings.xml}, que espelha todos os
+repositórios no Central, e \texttt{.mvn/maven.config}, que aplica esse arquivo
+automaticamente em todo comando do \emph{wrapper}.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.2cm} p{9.6cm}@{}}
+\toprule
+Objetivo & Comando \\
+\midrule
+Build completo com todos os testes, sem parar nas falhas & \texttt{./mvnw install -Dmaven.test.failure.ignore=true} \\
+Somente os testes novos que \textbf{devem passar} (build verde) & \texttt{./mvnw install -Dtest='Checkout*Test,*Calculat*Test' -DfailIfNoTests=false -DexcludedGroups=defeito} \\
+Somente os testes que \textbf{revelam defeitos} (todos falham) & \texttt{./mvnw install -Dtest='Checkout*Test,*Calculat*Test' -DfailIfNoTests=false -Dgroups=defeito -Dmaven.test.failure.ignore=true} \\
+Apenas os testes unitários novos & \texttt{./mvnw -pl sm-core test -Dtest='*Calculat*Test'} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Os relatórios ficam em \texttt{sm-core/target/surefire-reports} e
+\texttt{sm-shop/target/surefire-reports}. Os testes que comprovam defeitos têm a
+\emph{tag} JUnit 5 \texttt{defeito}. Eles \textbf{falham de propósito} enquanto o
+defeito existir e passam a funcionar como testes de regressão depois da correção.
+
+\section{Análise crítica dos testes existentes}
+
+\subsection{Inventário}
+
+Resultado da execução dos testes originais (antes de qualquer alteração do grupo):
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Módulo & Casos reportados & Executados e aprovados & Ignorados & Falhas \\
+\midrule
+\texttt{sm-core} & 28 & 15 & 13 & 0 \\
+\texttt{sm-shop} & 33 & 25 & 8 & 0 \\
+\textbf{Total} & \textbf{61} & \textbf{40} & \textbf{21 (34\%)} & \textbf{0} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Classificação por nível:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.2cm} p{6.4cm} p{5.2cm}@{}}
+\toprule
+Nível & Onde aparece & Observação \\
+\midrule
+Unitário & Só \texttt{DataUtilsTest} (9 casos) e \texttt{GeneratePasswordTest} & Único arquivo que usa Mockito é \texttt{DataUtilsTest} \\
+Integração (serviço + banco) & \texttt{sm-core}: \texttt{ProductTest}, \texttt{CategoryTest}, \texttt{ShoppingCartTest}, \texttt{ManufacturerTest}, \texttt{ProductNextGenTest}, \texttt{ModulesTest} & Todos sobem o contexto Spring inteiro com H2 \\
+Sistema / API & \texttt{sm-shop/.../integration/*} & \texttt{@SpringBootTest(RANDOM\_PORT)} + \texttt{TestRestTemplate} \\
+Aceitação / UI & Inexistente & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Pontos positivos}
+
+\begin{itemize}
+\item A camada de API tem testes de ponta a ponta reais (servidor HTTP, autenticação JWT, banco H2) para carrinho, categorias, produtos, lojas e usuários.
+\item Existe uma classe de apoio (\texttt{ServicesTestSupport}) que centraliza login e criação de dados (\emph{test fixtures}).
+\item O banco H2 em memória dá isolamento do ambiente e torna o build reprodutível.
+\end{itemize}
+
+\subsection{Problemas encontrados}
+
+\begin{enumerate}
+\item \textbf{Um terço dos testes está desligado.} 21 de 61 casos têm \texttt{@Ignore}/\texttt{@Disabled}. Entre eles estão justamente os de maior valor de negócio: \texttt{OrderTest}, \texttt{InvoiceTest}, \texttt{OrderApiIntegrationTest}, \texttt{ShippingQuoteByWeightTest}, \texttt{ShippingMethodDecisionTest} e \texttt{ShippingDistanceProcessorTest}. Na prática, \textbf{pedido, frete, impostos e cupons não têm nenhum teste executado.}
+\item \textbf{Quase não há testes unitários.} Os testes do \texttt{sm-core} levantam todo o contexto Spring e o banco para validar regras que poderiam ser isoladas. O resultado é feedback lento e, quando um teste falha, é difícil localizar o defeito.
+\item \textbf{Asserções fracas.} A maioria verifica apenas \texttt{assertNotNull} ou o código HTTP (\texttt{201}, \texttt{200}). \texttt{ShoppingCartAPIIntegrationTest} confere a quantidade de itens, mas nunca confere preço, subtotal ou total. \texttt{ProductTest} tem 681 linhas e 3 asserções (baixo poder de oráculo).
+\item \textbf{``Eager tests'' e métodos gigantes.} \texttt{ProductTest}, \texttt{OrderTest} e \texttt{ShoppingCartTest} concentram dezenas de passos num único \texttt{@Test}. Quando falham, não indicam qual regra quebrou.
+\item \textbf{Dependência de ordem e estado compartilhado.} \texttt{ShoppingCartAPIIntegrationTest} usa \texttt{@Order} e um objeto \texttt{static} (\texttt{CartTestBean}) compartilhado entre os casos. Rodar um caso isolado ou em outra ordem quebra os demais.
+\item \textbf{Nenhuma técnica de projeto de casos aparente.} Não há partição de equivalência, valor-limite nem tabela de decisão. Os dados são sempre o ``caminho feliz'', com um único valor.
+\item \textbf{Cobertura não medida.} O \texttt{pom.xml} define \texttt{coverage.lines=.30} e \texttt{coverage.branches=.37}, mas o plugin JaCoCo não está configurado. As metas não são verificadas em lugar nenhum.
+\item \textbf{Testes ligados ao ambiente.} Alguns testes ignorados dependem de serviços externos (e-mail, Elasticsearch, Google Maps), o que provavelmente motivou o \texttt{@Ignore} em vez do uso de dublês.
+\end{enumerate}
+
+\textbf{Conclusão:} a suíte original serve como \emph{smoke test} da API, mas não
+protege as regras de negócio centrais do e-commerce. Isso se confirmou na prática:
+os testes novos encontraram \textbf{7 defeitos} em funcionalidades que nenhum teste
+original exercitava.
+
+\section{Objetivos: jornada de usuário selecionada}
+
+\subsection{Jornada: ``Fechar a conta do carrinho com cupom, frete e impostos''}
+
+\begin{quote}
+\textbf{Como} cliente de uma loja Shopizer, \textbf{quero} montar meu carrinho,
+aplicar um cupom de desconto e ver o total do pedido com frete e impostos,
+\textbf{para} saber exatamente quanto vou pagar antes de finalizar a compra.
+\end{quote}
+
+\textbf{Fluxo principal}
+\begin{enumerate}
+\item O cliente adiciona um ou mais produtos (com quantidades) ao carrinho.
+\item O sistema calcula o subtotal (preço $\times$ quantidade de cada item).
+\item O cliente aplica um código de cupom.
+\item O sistema valida o cupom e, se for válido, abate o desconto do subtotal.
+\item O sistema soma frete e taxa de manuseio (quando houver).
+\item O sistema calcula os impostos conforme o endereço do cliente, a configuração fiscal da loja e a classe fiscal de cada produto.
+\item O sistema apresenta o resumo do pedido (subtotal, desconto, frete, manuseio, impostos e total).
+\end{enumerate}
+
+\textbf{Fluxos alternativos e de exceção}
+\begin{itemize}
+\item A1: cupom inexistente ou em branco não altera o total.
+\item A2: frete grátis zera a linha de frete.
+\item A3: a loja sem taxa de manuseio configurada ignora o manuseio.
+\item A4: cliente de outra província ou estado: a cobrança depende da configuração da loja.
+\item E1: carrinho inexistente retorna 404.
+\end{itemize}
+
+\textbf{Critérios de aceitação}
+\begin{itemize}
+\item CA1: subtotal = $\sum$ (preço $\times$ quantidade).
+\item CA2: cupom válido concede o percentual da regra sobre (preço $\times$ quantidade) de cada item.
+\item CA3: total = subtotal $-$ descontos + frete + manuseio + impostos.
+\item CA4: o imposto usa a base configurada (endereço de entrega, de cobrança ou da loja) e a classe fiscal do produto.
+\item CA5: impostos compostos (\emph{piggyback}) incidem sobre o valor já tributado.
+\item CA6: valores arredondados a 2 casas com \texttt{HALF\_UP}.
+\item CA7: o resumo do pedido (\texttt{/cart/\{code\}/total}) é coerente com o carrinho, inclusive com o cupom aplicado.
+\end{itemize}
+
+\textbf{Por que esta jornada:} ela envolve as regras de negócio mais ricas do
+sistema (impostos, Drools, totais) e \textbf{não está coberta por nenhum teste
+existente}, porque os testes de pedido estão todos com \texttt{@Ignore}.
+
+\subsection{Componentes exercitados}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.2cm} p{10.6cm}@{}}
+\toprule
+Componente & Classe \\
+\midrule
+Cálculo do total do pedido & \texttt{OrderServiceImpl.caculateOrderTotal} \\
+Impostos & \texttt{TaxServiceImpl.calculateTax}, \texttt{TaxRateServiceImpl}, \texttt{TaxConfiguration} \\
+Cupom promocional & \texttt{PromoCodeCalculatorModule} + regra \texttt{PromoCoupon.drl} (Drools) \\
+Variações de total & \texttt{OrderTotalServiceImpl} \\
+API REST & \texttt{ShoppingCartApi} (\texttt{/cart}, \texttt{/cart/\{code\}/promo/\{promo\}}), \texttt{OrderTotalApi} (\texttt{/cart/\{code\}/total}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Casos de teste}
+
+Técnicas aplicadas: \textbf{partição em classes de equivalência (PCE)},
+\textbf{análise de valor-limite (AVL)}, \textbf{tabela de decisão (TD)} e
+\textbf{teste de caminho de exceção}. Os níveis seguem a pirâmide de testes:
+muitos unitários (rápidos, com dublês), alguns de integração (serviços reais +
+banco H2) e poucos de sistema (API HTTP de ponta a ponta).
+
+\subsection{Classes de equivalência}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm} p{5.6cm} p{5.6cm}@{}}
+\toprule
+Variável & Classes válidas & Classes inválidas / especiais \\
+\midrule
+Cliente & identificado (V1) & nulo (I1) \\
+Endereço fiscal & com zona (V2); só estado em texto (V3) & sem zona e sem estado (I2) \\
+Alíquotas & uma (V4); várias combinadas (V5); compostas (V6) & nenhuma cadastrada (I3) \\
+Frete & pago (V7); grátis (V8); ausente (V9) & manuseio sem frete (I4) \\
+Taxa de manuseio da loja & $> 0$ (V10) & $= 0$ (I5) \\
+Cupom & válido \texttt{Test1234} (V11) & inexistente (I6); em branco (I7); caixa diferente (I8) \\
+Carrinho & existente (V12) & inexistente (I9) \\
+Resumo do pedido & não nulo (V13) & nulo (I10) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Valor-limite}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{11cm} p{3.8cm}@{}}
+\toprule
+Limite & Caso \\
+\midrule
+Arredondamento de centavos: $0{,}25 \times 10\% = 0{,}025$, que vira $0{,}03$ (\texttt{HALF\_UP}) & CT-U08 \\
+Frete = 0 (fronteira para incluir manuseio na base do imposto) & CT-U05 \\
+Taxa de manuseio = 0 (fronteira da regra) & CT-U21 \\
+Quantidade 1 vs.\ N (linearidade do subtotal) & CT-U15, CT-U16, CT-S01 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Tabela de decisão: onde o imposto é cobrado}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.2cm} ccccc@{}}
+\toprule
+Regra & R1 & R2 & R3 & R4 & R5 \\
+\midrule
+Base de cálculo & cobrança & entrega & loja & cobrança & cobrança \\
+Cobrar de outra província? & S & S & S & N & S \\
+Cliente na mesma província da loja? & S & --- & --- & N & N \\
+\textbf{Ação: endereço usado} & cobrança & entrega & loja & --- & cobrança \\
+\textbf{Ação: cobra imposto?} & sim & sim & sim & \textbf{não} & sim \\
+Caso de teste & CT-U03, CT-I02 & CT-U12 & CT-U13 & CT-U10, CT-I04 & CT-I03 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Casos implementados}
+
+Na coluna Resultado, ``falhou (Dn)'' indica um caso com a \emph{tag}
+\texttt{defeito} que falha por revelar o defeito Dn (Seção 5.2).
+
+\subsubsection*{Unitários: \texttt{sm-core/src/test/java/com/salesmanager/test/checkout/unit}}
+
+\small
+\begin{longtable}{@{}l P{4.1cm} P{4.4cm} P{2.0cm} P{2.2cm}@{}}
+\toprule
+ID & Classe & Descrição & Técnica & Resultado \\
+\midrule
+\endhead
+CT-U01 & TaxServiceCalculationTest & Cliente nulo não gera imposto & PCE I1 & \ok \\
+CT-U02 & TaxServiceCalculationTest & Endereço sem zona e sem estado não gera imposto & PCE I2 & \ok \\
+CT-U03 & TaxServiceCalculationTest & Alíquota única sobre preço $\times$ quantidade & PCE V4 & \ok \\
+CT-U04 & TaxServiceCalculationTest & Frete e manuseio entram na base da classe padrão & PCE V7 & \ok \\
+CT-U05 & TaxServiceCalculationTest & Manuseio sem frete não entra na base & AVL / PCE I4 & \ok \\
+CT-U06 & TaxServiceCalculationTest & Alíquotas combinadas usam a mesma base & PCE V5 & \ok \\
+CT-U07 & TaxServiceCalculationTest & Alíquota composta (\emph{piggyback}) incide sobre valor tributado & PCE V6 & \ok \\
+CT-U08 & TaxServiceCalculationTest & Arredondamento \texttt{HALF\_UP} em centavos & AVL & \ok \\
+CT-U09 & TaxServiceCalculationTest & Sem alíquota cadastrada não gera imposto & PCE I3 & \ok \\
+CT-U10 & TaxServiceCalculationTest & Não cobra imposto de outra província quando configurado & TD R4 & \ok \\
+CT-U11 & TaxServiceCalculationTest & Estado em texto usa busca por estado & PCE V3 & \ok \\
+CT-U12 & TaxServiceCalculationTest & Base \texttt{SHIPPINGADDRESS} usa endereço de entrega & TD R2 & \falha{D1} \\
+CT-U13 & TaxServiceCalculationTest & Base \texttt{STOREADDRESS} usa endereço da loja & TD R3 & \falha{D1} \\
+CT-U14 & TaxServiceCalculationTest & Imposto de mesmo código em classes diferentes é somado & PCE & \falha{D3} \\
+CT-U34 & TaxServiceCalculationTest & Serialização da configuração preserva as regras de cobrança & PCE & \falha{D2} \\
+CT-U15 & OrderTotalCalculationTest & Subtotal = $\sum$ preço $\times$ quantidade & CA1 & \ok \\
+CT-U16 & OrderTotalCalculationTest & Subtotal registrado no item & AVL & \ok \\
+CT-U17 & OrderTotalCalculationTest & Desconto abatido do subtotal (parametrizado: \texttt{SHOPPINGCART}, \texttt{ORDERTOTAL}) & PCE & \ok{} (2) \\
+CT-U18 & OrderTotalCalculationTest & Frete pago somado ao total & PCE V7 & \ok \\
+CT-U19 & OrderTotalCalculationTest & Frete grátis zera a linha de frete & PCE V8 & \ok \\
+CT-U20 & OrderTotalCalculationTest & Manuseio cobrado quando a loja tem taxa & TD / PCE V10 & \ok \\
+CT-U21 & OrderTotalCalculationTest & Manuseio ignorado quando a loja não tem taxa & AVL / PCE I5 & \ok \\
+CT-U22 & OrderTotalCalculationTest & Impostos somados ao total e ao total de impostos & CA3 & \ok \\
+CT-U23 & OrderTotalCalculationTest & Jornada completa: itens, cupom, frete, manuseio e imposto & CA3 & \ok \\
+CT-U24 & OrderTotalCalculationTest & Linhas do resumo em ordem de exibição & --- & \ok \\
+CT-U25 & OrderTotalCalculationTest & Sem frete não consulta configuração de frete & PCE V9 & \ok \\
+CT-U26 & OrderTotalCalculationTest & Resumo nulo é rejeitado & PCE I10 & \ok \\
+CT-U27 & OrderTotalCalculationTest & Cliente nulo é rejeitado & PCE I1 & \ok \\
+CT-U28 & PromoCodeCalculatorTest & Cupom em branco não gera desconto (parametrizado: vazio e só espaços) & PCE I7 & \ok{} (2) \\
+CT-U29 & PromoCodeCalculatorTest & Cupom inexistente não gera desconto & PCE I6 & \ok \\
+CT-U30 & PromoCodeCalculatorTest & Cupom com caixa diferente não é reconhecido & PCE I8 & \ok \\
+CT-U31 & PromoCodeCalculatorTest & Resumo nulo é rejeitado & PCE I10 & \ok \\
+CT-U32 & PromoCodeCalculatorTest & Loja nula é rejeitada & PCE & \ok \\
+CT-U33 & PromoCodeCalculatorTest & Cupom válido concede 10\% sobre preço $\times$ quantidade & PCE V11 / CA2 & \falha{D5} \\
+\bottomrule
+\end{longtable}
+\normalsize
+
+{\raggedright Dublês usados (Mockito): \texttt{TaxRateService}, \texttt{TaxClassService},
+\texttt{MerchantConfigurationService}, \texttt{OrderTotalService},
+\texttt{ShippingService}, \texttt{TaxService} e \texttt{PricingService}. No CT-U28 a
+CT-U33 a regra Drools é \textbf{real}: só o preço é simulado.\par}
+
+\subsubsection*{Integração: \texttt{sm-core/src/test/java/com/salesmanager/test/checkout/integration}}
+
+Contexto Spring real, repositórios JPA e banco H2. Cada teste roda em transação
+revertida ao final (\texttt{@Transactional}). Dados: loja padrão em Quebec (CA),
+GST 5\% nacional e QST 10\% em Quebec.
+
+\begin{center}
+\small
+\begin{tabular}{@{}l p{7.4cm} p{2.2cm} p{2.2cm}@{}}
+\toprule
+ID & Descrição & Técnica & Resultado \\
+\midrule
+CT-I01 & Configuração de imposto é persistida e recuperada & PCE & \falha{D2} \\
+CT-I02 & Cliente na província da loja paga imposto federal e provincial & TD R1 & \ok \\
+CT-I03 & Cliente em outra província paga só o imposto nacional & TD R5 & \ok \\
+CT-I04 & Cliente em outra província isento quando a loja desativa a cobrança & TD R4 & \falha{D2} \\
+CT-I05 & Total do pedido combina itens, frete e impostos & CA3 & \ok \\
+CT-I06 & Cupom em branco não altera o total & PCE I7 & \ok \\
+CT-I07 & Busca de alíquotas respeita a classe fiscal do produto & CA4 & \falha{D4} \\
+CT-I08 & Cupom válido reduz o subtotal do pedido & CA2 & \falha{D5} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection*{Sistema: \texttt{sm-shop/src/test/java/com/salesmanager/test/shop/system/checkout}}
+
+Aplicação completa em porta aleatória, chamadas HTTP com \texttt{TestRestTemplate}
+e autenticação JWT. Cada caso cria o próprio carrinho, sem dependência de ordem.
+
+\begin{center}
+\small
+\begin{tabular}{@{}l p{7.4cm} p{2.2cm} p{2.4cm}@{}}
+\toprule
+ID & Descrição & Técnica & Resultado \\
+\midrule
+CT-S01 & Carrinho totaliza preço $\times$ quantidade & CA1 / AVL & \ok \\
+CT-S02 & Segundo produto acumula no subtotal & CA1 & \ok \\
+CT-S03 & Resumo do pedido coerente com o carrinho & CA7 & \ok \\
+CT-S04 & Cupom inexistente não altera o total & PCE I6 & \ok \\
+CT-S05 & Resumo de carrinho inexistente retorna 404 & PCE I9 & \ok \\
+CT-S06 & Cupom em carrinho inexistente retorna 404 & PCE I9 & \falha{D7} \\
+CT-S07 & Cupom válido concede 10\% de desconto no carrinho & CA2 & \falha{D5} \\
+CT-S08 & Resumo do pedido considera o cupom do carrinho & CA7 & \falha{D5/D6} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Resultado dos testes}
+
+\subsection{Resumo}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Nível & Casos executados & Passaram & Falharam (defeito) \\
+\midrule
+Unitário & 36 & 31 & 5 \\
+Integração & 8 & 4 & 4 \\
+Sistema & 8 & 5 & 3 \\
+\textbf{Total} & \textbf{52} & \textbf{40} & \textbf{12} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Todas as falhas são \textbf{asserções do comportamento esperado} que o sistema não
+cumpre. Nenhuma falha vem de erro no código de teste ou no ambiente. A execução com
+\texttt{-DexcludedGroups=defeito} termina com \texttt{BUILD SUCCESS}. A execução com
+\texttt{-Dgroups=defeito} faz todos os casos de defeito falharem.
+
+\subsection{Defeitos encontrados}
+
+\small
+\begin{longtable}{@{}l P{5.2cm} P{3.0cm} P{1.9cm} P{3.4cm}@{}}
+\toprule
+ID & Defeito & Local & Evidência & Impacto \\
+\midrule
+\endhead
+\textbf{D1} & A escolha da base de cálculo do imposto compara \texttt{String} com \texttt{enum} (\texttt{taxBasisCalculation.name()} \texttt{.equals(TaxBasisCalculation} \texttt{.SHIPPINGADDRESS)}), o que dá sempre \texttt{false}. O endereço de entrega e o da loja \textbf{nunca} são usados: o imposto sempre sai pelo endereço de cobrança. & \texttt{TaxServiceImpl} \texttt{.java:119,126,133} & CT-U12, CT-U13 & Imposto cobrado do estado errado quando entrega $\neq$ cobrança. Lojas que tributam pelo endereço da loja não cobram imposto de clientes sem zona. \\
+\midrule
+\textbf{D2} & \texttt{TaxConfiguration} \texttt{.toJSONString()} grava só \texttt{taxBasisCalculation}. As flags \texttt{collectTaxIfDifferent} \texttt{ProvinceOfStoreCountry} e \texttt{collectTaxIfDifferent} \texttt{CountryOfStoreCountry} se perdem ao salvar. & \texttt{TaxConfiguration} \texttt{.java:22} & CT-U34, CT-I01, CT-I04 & O lojista desativa a cobrança interestadual e o sistema continua cobrando. \\
+\midrule
+\textbf{D3} & A consolidação de impostos de mesmo código descarta a soma: \texttt{amount = amount.add(...)} grava o resultado numa variável local que nunca é devolvida ao \texttt{TaxItem}, então só o primeiro item de cada código é mantido. & \texttt{TaxServiceImpl} \texttt{.java:277-282} & CT-U14 & Carrinho com produtos de classes fiscais diferentes paga \textbf{menos} imposto do que deveria. \\
+\midrule
+\textbf{D4} & \texttt{listByCountryZone} \texttt{AndTaxClass} ignora o parâmetro \texttt{taxClass}: devolve todas as alíquotas da zona. & \texttt{TaxRate} \texttt{ServiceImpl} \texttt{.java:51-52} & CT-I07 & Produtos isentos ou de classe fiscal própria recebem as alíquotas da classe padrão. Hoje o efeito fica parcialmente escondido pelo D3. \\
+\midrule
+\textbf{D5} & A única regra de cupom (\texttt{Test1234}) está fixa no código com validade \texttt{date < "31-Oct-2025"}, que já passou. Nenhum cupom funciona. A data é obtida com \texttt{new Date()} dentro do módulo, sem relógio injetável, o que impede testar a regra de forma determinística. & \texttt{PromoCoupon} \texttt{.drl:13}, \texttt{PromoCode} \texttt{CalculatorModule} & CT-U33, CT-I08, CT-S07 & Funcionalidade de cupom inoperante. \\
+\midrule
+\textbf{D6} & O endpoint \texttt{GET /cart/\{code\}/total} monta o \texttt{OrderSummary} sem copiar o \texttt{promoCode} do carrinho, então o resumo do pedido ignora o cupom aplicado. & \texttt{OrderTotalApi} \texttt{.java:199-205} & CT-S08 (mascarado pelo D5) e inspeção & Carrinho e resumo do pedido mostram totais diferentes. \\
+\midrule
+\textbf{D7} & \texttt{POST /cart/\{code\}/promo/\{promo\}} não verifica se o carrinho existe: \texttt{NullPointerException}, convertida em \textbf{400} em vez de \textbf{404}. Os outros endpoints de carrinho devolvem 404. & \texttt{ShoppingCart} \texttt{FacadeImpl} \texttt{.java:1153} & CT-S06 & Contrato da API inconsistente e erro genérico ao cliente. \\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\subsection{Observações adicionais (inspeção de código, sem teste automatizado)}
+
+\begin{itemize}
+\item \texttt{OrderServiceImpl.process} (linha 197) busca o produto para baixar o estoque com \texttt{productService.getById(orderProduct.getId())}, usando o \textbf{id do item do pedido} no lugar do id do produto. Na linha 203, a verificação de estoque insuficiente está comentada: o pedido é aceito e o estoque fica negativo.
+\item O imposto é calculado sobre o preço \textbf{antes} do desconto do cupom (\texttt{TaxServiceImpl} usa \texttt{item.getItemPrice()}), enquanto o subtotal é exibido já com desconto. Isso pode ser intencional, mas deve ser validado com o requisito fiscal.
+\end{itemize}
+
+\appendix
+\section{Uso de IA generativa}
+
+Conforme exigido no enunciado, o grupo declara o uso do assistente \textbf{Claude
+Code (Anthropic)} nas seguintes etapas:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.6cm} p{10.2cm}@{}}
+\toprule
+Etapa & Uso \\
+\midrule
+Etapa 1: escolha do sistema & Explicação do enunciado; busca e comparação de repositórios candidatos (tamanho, quantidade de testes); \\ \\
+Etapa 2: relatório & Redação & slides do rascunho deste relatório \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Todos os testes foram executados localmente pelo grupo, que conferiu os resultados.
+
+\textbf{Prompts utilizados (em ordem):}
+\begin{enumerate}
+\item ``Analise para mim as escolhas de repositórios e me diga o que seria mais interesante fazer'' e ``me da exemplos de testes que estao falhando no fork original'
+\item ``Formate para mim o meu relatório e faca a conversao do mesmo para latex'':
+\item ``Baseado no relatório eu preciso que voce crie uma serie de slides em HTML para uma apresentacao em video'':
+\end{enumerate}
+
+\end{document}
